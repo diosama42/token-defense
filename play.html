@@ -8936,11 +8936,11 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
         const y = by + (c - 1) * gapY;
         const active = L === cur && avail.indexOf(c) >= 0;
         const taken = game.map.chosen[L] === c;
-        ctx.beginPath();
-        ctx.arc(x, y, secretNode ? U(4.6) : active ? U(4) : U(2.6), 0, TAU);
         const mapNode = game.map.layers[L] && game.map.layers[L][c];
         if (!mapNode) continue;
-        const secretNode = mapNode.secret;
+        const secretNode = !!mapNode.secret;
+        ctx.beginPath();
+        ctx.arc(x, y, secretNode ? U(4.6) : active ? U(4) : U(2.6), 0, TAU);
         ctx.fillStyle = secretNode ? 'rgba(255,230,150,0.95)' : active ? 'rgba(255,209,102,0.98)' : taken ? 'rgba(110,247,180,0.85)' : 'rgba(150,200,230,0.3)';
         ctx.fill();
         if (active) {
