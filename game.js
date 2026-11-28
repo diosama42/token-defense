@@ -1731,6 +1731,13 @@
   }
 
   /* ---------- 伤害结算 ---------- */
+  function requestHitStop(sec) {
+    /* 同一小段时间内只允许一次顿帧，避免散射多弹把游戏拖成慢动作 */
+    if (game.time - (game.lastHitStopAt || 0) < 0.09) return;
+    game.lastHitStopAt = game.time;
+    game.hitStop = Math.max(game.hitStop || 0, Math.min(0.05, sec));
+  }
+
   function hurtEnemy(e, dmg, kx, ky, force) {
     if (e.dead) return;
 
@@ -1811,13 +1818,13 @@
     if (e.hp > 0) {
       hitSfx(heavy ? 'heavy' : 'light');
       if (heavy) {
-        game.hitStop = Math.max(game.hitStop, 0.05);
+        requestHitStop(0.05);
         game.shake = Math.max(game.shake, U(6));
         game.kickY = (game.kickY || 0) - U(2.6);
         game.kickX = (game.kickX || 0) + (Math.random() < 0.5 ? -1 : 1) * U(2.2);
         buzz(22);
       } else {
-        game.hitStop = Math.max(game.hitStop, 0.014);
+        requestHitStop(0.014);
         game.shake = Math.max(game.shake, U(2.6));
         buzz(8);
       }
@@ -1943,7 +1950,7 @@
       addText(e.x, e.y - e.h - U(12), 'KILL', '255,120,150', 20);
     }
     buzz(boss ? 60 : 18);
-    if (!boss) { game.kickY = (game.kickY || 0) - U(4.5); game.hitStop = Math.max(game.hitStop || 0, 0.07); }
+    if (!boss) { game.kickY = (game.kickY || 0) - U(4.5); requestHitStop(0.07); }
     if (game.buffKillBoom && !boss) {
       for (const e2 of enemies.slice()) {
         if (e2 !== e && !e2.dead && Math.abs(e2.x - e.x) < U(100) && Math.abs(e2.y - e.y) < U(100)) {
@@ -10698,6 +10705,24 @@
             document.body.classList.add('is-cutscene');
             if (truendEl) truendEl.classList.add('show');
           }, 100);
+        } else if (sc === 'hitstop') {
+          setTimeout(function () {
+            startGame(true);
+            cineActive = false;
+            clearTimeout(cineTimer);
+            document.querySelectorAll('.cine.show, .dialog.show, .notice.show').forEach(function (x) { x.classList.remove('show'); });
+            dialogQueue = [];
+            game.stage = 0;
+            beginStage(true);
+            game.state = 'play';
+            spawnBoss('grok');
+            const b = enemies[0];
+            b.hp = b.maxHp = 100000;
+            game.hitStop = 0;
+            game.lastHitStopAt = -99;
+            for (let i = 0; i < 12; i++) hurtEnemy(b, 1, 0, 0);
+            document.title = 'HITSTOP value=' + (game.hitStop || 0).toFixed(3) + ' last=' + (game.lastHitStopAt || 0).toFixed(2);
+          }, 600);
         } else if (sc === 'phasecine') {
           setTimeout(async function () {
             const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
