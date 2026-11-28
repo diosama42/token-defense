@@ -1979,7 +1979,7 @@
       x: x, y: groundY,
       vx: -side * speed, vy: 0, kx: 0,
       w: w, h: h,
-      hp: hp * (game.enemyHpMul || 1) * (game.roomElite ? 3.6 : 1), maxHp: hp * (game.enemyHpMul || 1) * (game.roomElite ? 3.6 : 1),
+      hp: hp * (game.enemyHpMul || 1) * (game.roomElite ? 2.7 : 1), maxHp: hp * (game.enemyHpMul || 1) * (game.roomElite ? 2.7 : 1),
       hurt: 0, t: rand(0, 6), fireT: rand(0.8, 1.8), face: -side,
       stun: 0, dead: false, isBoss: false,
       homeX: side > 0 ? W * rand(0.62, 0.88) : W * rand(0.12, 0.38)
@@ -4384,7 +4384,21 @@
       }
       game.map.layer += 1;
     }
-    if (p.eliteGate) { game.eliteFixed = true; startRoom('elite'); return; }
+    if (p.eliteGate) {
+      game.eliteFixed = true;
+      if (!game.eliteStorySeen) {
+        game.eliteStorySeen = true;
+        game.state = 'dialog';
+        showDialog([
+          { name: '文心一言', portrait: 'wenxin', text: '前面的奶蛙被灌了太多 Token，颜色都变了。' },
+          { name: '奶蛙', portrait: 'enemy_elite', fx: 'shake', text: '我不是变色！[w=240]这叫升职成金色传说。' },
+          { name: '文心一言', portrait: 'wenxin', text: '……打醒它，再进 Boss 房。' }
+        ], function () { game.state = 'play'; startRoom('elite'); });
+      } else {
+        startRoom('elite');
+      }
+      return;
+    }
     if (p.type === 'shop') { openRoomShop(); return; }
     if (p.type === 'statue') { startShrineScene(); return; }
     if (p.type === 'chest') { showChestRoom(); return; }
@@ -4436,6 +4450,7 @@
     game.roomLayout = ['flat', 'towers', 'gap', 'bridges'][Math.floor(Math.random() * 4)];
     const scenes = ROOM_SCENES[Math.min(ROOM_SCENES.length - 1, game.stage)] || ROOM_SCENES[0];
     game.roomScene = scenes[Math.floor(Math.random() * scenes.length)];
+    game.roomVariant = Math.floor(Math.random() * 5);
     game.roomFade = 0.55;
     beginStage(true);
     if (fixedElite) {
@@ -4443,7 +4458,7 @@
       const guard = enemies[enemies.length - 1];
       if (guard) {
         guard.towerSkin = 'enemy_tower_elite';
-        guard.hp = guard.maxHp = Math.round(guard.maxHp * 6);
+        guard.hp = guard.maxHp = Math.round(guard.maxHp * 4);
         guard.w *= 1.35; guard.h *= 1.35;
         guard.x = W * 0.78;
         guard.eliteGuard = true;
@@ -6292,14 +6307,50 @@
     g.addColorStop(1, 'rgba(' + sc.tint + ',0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
-    /* 前景柱影，增加房间层次 */
-    ctx.globalAlpha = 0.16;
-    ctx.fillStyle = '#020610';
-    const n = game.roomLayout === 'towers' ? 3 : 2;
-    for (let i = 0; i < n; i++) {
-      const px = W * (0.12 + (i / Math.max(1, n - 1)) * 0.76);
-      ctx.fillRect(px - U(7), 0, U(14), H);
+    /* 房间变体装饰 */
+    const variant = game.roomVariant || 0;
+    if (variant === 0) {
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = '#020610';
+      const n = game.roomLayout === 'towers' ? 3 : 2;
+      for (let i = 0; i < n; i++) {
+        const px = W * (0.12 + (i / Math.max(1, n - 1)) * 0.76);
+        ctx.fillRect(px - U(7), 0, U(14), H);
+      }
+    } else if (variant === 1) {
+      ctx.globalAlpha = 0.08;
+      ctx.fillStyle = 'rgba(' + sc.tint + ',0.9)';
+      for (let i = 0; i < 4; i++) {
+        ctx.fillRect(0, H * (0.28 + i * 0.16), W, U(2));
+      }
+    } else if (variant === 2) {
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = 'rgba(' + sc.tint + ',0.9)';
+      for (let i = 0; i < 26; i++) {
+        const px = (i * 137.5) % W;
+        const py = (i * 79.3 + game.time * 8) % H;
+        ctx.fillRect(px, py, U(2), U(2));
+      }
+    } else if (variant === 3) {
+      ctx.globalAlpha = 0.07;
+      ctx.strokeStyle = 'rgba(' + sc.tint + ',0.95)';
+      ctx.lineWidth = U(14);
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(W * 0.5 + i * U(180), 0);
+        ctx.lineTo(W * 0.5 + i * U(180) + H * 0.4, H);
+        ctx.stroke();
+      }
+    } else {
+      ctx.globalAlpha = 0.25;
+      ctx.fillStyle = 'rgba(230,240,255,0.9)';
+      for (let i = 0; i < 30; i++) {
+        const px = (i * 113.3) % W;
+        const py = (i * 67.1 + game.time * 22) % H;
+        ctx.fillRect(px, py, U(1.6), U(2.4));
+      }
     }
+    ctx.globalAlpha = 1;
     ctx.restore();
   }
 
@@ -12980,6 +13031,45 @@
             const rows = document.querySelectorAll('#rank-list .rank__row');
             document.title = 'SHARE meta=' + (meta ? meta.textContent : '-') + ' rows=' + rows.length + ' scores=' + ((SAVE.scores || []).length) + ' grade=' + game.runGrade;
           }, 700);
+        } else if (sc === 'eliteshot') {
+          setTimeout(function () {
+            startGame(true);
+            cineActive = false;
+            clearTimeout(cineTimer);
+            document.querySelectorAll('.cine.show, .dialog.show, .notice.show').forEach(function (x) { x.classList.remove('show'); });
+            dialogQueue = [];
+            game.stage = 0;
+            beginStage(true);
+            game.nodeCount = 2;
+            game.eliteStorySeen = false;
+            game.portalPick = true;
+            game.portals = [{ type: 'elite', title: 'Boss 前哨', sprite: 'portal_elite', color: '255,90,120', x: W * 0.5, t: 0, eliteGate: true }];
+            player.x = W * 0.5;
+            enterPortal();
+          }, 600);
+        } else if (sc === 'elitestory') {
+          setTimeout(async function () {
+            const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+            startGame(true);
+            cineActive = false;
+            clearTimeout(cineTimer);
+            document.querySelectorAll('.cine.show, .dialog.show, .notice.show').forEach(function (x) { x.classList.remove('show'); });
+            dialogQueue = [];
+            game.stage = 0;
+            beginStage(true);
+            game.nodeCount = 2;
+            game.eliteStorySeen = false;
+            game.portalPick = true;
+            game.portals = [{ type: 'elite', title: 'Boss 前哨', sprite: 'portal_elite', color: '255,90,120', x: W * 0.5, t: 0, eliteGate: true }];
+            player.x = W * 0.5;
+            enterPortal();
+            await sleep(200);
+            const dlg = document.getElementById('dialog');
+            const txt = dlg ? dlg.textContent : '';
+            const next = document.getElementById('dialog-next');
+            for (let i = 0; i < 4; i++) { if (next) next.click(); await sleep(80); }
+            document.title = 'ELITESTORY hasStory=' + (txt.indexOf('金色传说') >= 0) + ' room=' + game.roomType + ' target=' + Math.round(game.roomTarget) + ' state=' + game.state;
+          }, 600);
         } else if (sc === 'shrineshot') {
           setTimeout(function () {
             startGame(true);
