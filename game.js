@@ -5002,7 +5002,7 @@
     pbullets = [];
     const pool = HEROES.filter(function (h) { return STATUE_BUFFS[h.key]; });
     const hero = pool[Math.floor(Math.random() * pool.length)];
-    game.shrine = { hero: hero, buff: STATUE_BUFFS[hero.key], prayed: false, t: 0, glow: 0 };
+    game.shrine = { hero: hero, buff: STATUE_BUFFS[hero.key], color: hero.color || '255,209,102', prayed: false, t: 0, glow: 0 };
     player.x = W * 0.3;
     player.y = groundY;
     player.vx = 0;
@@ -5028,8 +5028,8 @@
     sh.prayed = true;
     sh.glow = 2.2;
     sh.buff.apply();
-    rings.push({ x: W * 0.5, y: groundY - U(80), r0: U(20), r1: U(260), w: U(7), life: 0.6, max: 0.6, color: '255,209,102' });
-    for (let i = 0; i < 18; i++) spawnSparks(W * 0.5, groundY - U(70), '255,209,102', 2);
+    rings.push({ x: W * 0.5, y: groundY - U(80), r0: U(20), r1: U(260), w: U(7), life: 0.6, max: 0.6, color: sh.color });
+    for (let i = 0; i < 18; i++) spawnSparks(W * 0.5, groundY - U(70), sh.color, 2);
     game.flash = 0.3;
     sfx(520, 0.3, 'triangle', 0.06);
     showDialog([
@@ -5080,8 +5080,8 @@
     /* 神像底座与光晕 */
     const aura = sh.prayed ? 0.6 : 0.28 + 0.12 * Math.sin(sh.t * 2);
     const rg = ctx.createRadialGradient(sx, groundY - U(70), U(10), sx, groundY - U(70), U(130));
-    rg.addColorStop(0, 'rgba(255,220,150,' + (aura * 0.55).toFixed(2) + ')');
-    rg.addColorStop(1, 'rgba(255,220,150,0)');
+    rg.addColorStop(0, 'rgba(' + sh.color + ',' + (aura * 0.55).toFixed(2) + ')');
+    rg.addColorStop(1, 'rgba(' + sh.color + ',0)');
     ctx.fillStyle = rg;
     ctx.fillRect(sx - U(140), groundY - U(210), U(280), U(220));
     ctx.fillStyle = 'rgba(60,62,70,0.95)';
@@ -5102,7 +5102,7 @@
       if (sh.prayed) {
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = Math.min(0.8, sh.glow * 0.4);
-        ctx.fillStyle = 'rgba(255,220,150,0.5)';
+        ctx.fillStyle = 'rgba(' + sh.color + ',0.5)';
         ctx.beginPath(); ctx.arc(sx, groundY - U(120), U(90), 0, TAU); ctx.fill();
         ctx.globalCompositeOperation = 'source-over';
       }
@@ -5110,9 +5110,10 @@
     ctx.fillStyle = 'rgba(220,240,255,0.85)';
     ctx.font = '700 ' + U(13) + 'px "PingFang SC", system-ui';
     ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(' + sh.color + ',0.95)';
     ctx.fillText('石化 · ' + sh.hero.name, sx, groundY - U(200));
     if (nearShrineStatue() && !sh.prayed) {
-      ctx.fillStyle = '#ffe6a8';
+      ctx.fillStyle = 'rgba(' + sh.color + ',1)';
       ctx.font = '800 ' + U(12) + 'px "PingFang SC", system-ui';
       ctx.fillText('按 ' + keyName(keyOf('enter')) + ' 虔拜', sx, groundY - U(222));
     }
