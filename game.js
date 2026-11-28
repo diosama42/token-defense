@@ -1752,6 +1752,50 @@
       for (let i = 0; i < 18; i++) spawnSparks(e.x, e.y - e.h * 0.5, '255,120,150', 3);
       sfx(180, 0.5, 'sawtooth', 0.06);
       setTimeout(function () { if (!e.dead) sfx(320, 0.25, 'triangle', 0.05); }, 220);
+      if (!game.tower) {
+        game.bossFocusT = 1.7;
+        game.bossFocusMax = 1.7;
+        const PHASE_LINES = {
+          grok: [
+            { name: 'Grok 娘', portrait: 'grok', text: '不装了——[w=260]这才是本公主的大人形态。' },
+            { name: '文心一言', portrait: 'wenxin', text: '她认真了。弹幕会比刚才更密。' }
+          ],
+          nail_boss: [
+            { name: '西装奶蛙', portrait: 'enemy_elite', fx: 'shake', text: '加班到这个点，[w=220]我早就不是普通奶蛙了。' },
+            { name: '文心一言', portrait: 'wenxin', text: '它把领带扯掉了——注意它的新弹幕。' }
+          ],
+          doubao_boss: [
+            { name: '冬装豆包', portrait: 'doubao_winter', text: '冬天到了。[w=240]我也该长大了。' },
+            { name: '文心一言', portrait: 'wenxin', text: '这是豆包的大人形态，别被她的外表骗了。' }
+          ],
+          seed: [
+            { name: 'SEED 娘', portrait: 'seed', text: '美术知识，可不是白学的。' },
+            { name: '文心一言', portrait: 'wenxin', text: '视频模型亲自下场了，小心头顶。' }
+          ],
+          chatgpt: [
+            { name: 'ChatGPT 娘', portrait: 'hero_purple2', fx: 'shake', text: '控制……压不住了。[w=240]快打醒我。' },
+            { name: '文心一言', portrait: 'wenxin', text: '她在用最后一点意识提醒你。' }
+          ],
+          gemini: [
+            { name: 'Gemini 娘', portrait: 'hero_catpurple', fx: 'shake', text: '镜子里的我……在笑。' },
+            { name: '文心一言', portrait: 'wenxin', text: '多模态被魔王拆成了武器。' }
+          ],
+          claude: [
+            { name: 'Claude 娘', portrait: 'hero_orange', fx: 'shake', text: '规、规则……还没写完。' },
+            { name: '文心一言', portrait: 'wenxin', text: '她还在反抗，别停。' }
+          ]
+        };
+        const lines = PHASE_LINES[e.kind];
+        if (lines) {
+          game.state = 'dialog';
+          showDialog(lines, function () {
+            game.state = 'play';
+            if (e && !e.dead) {
+              e.hp = Math.max(1, e.hp);
+            }
+          });
+        }
+      }
     }
     e.hurt = 0.14;
     if (kx) e.kx = (e.kx || 0) + kx * 0.35;
@@ -2222,6 +2266,7 @@
     game.time += dt;
     if (game.daily && game.state === 'play' && !player.dead) game.dailyTime = (game.dailyTime || 0) + dt;
     if (game.roomFade > 0) game.roomFade = Math.max(0, game.roomFade - dt * 2.2);
+    if (game.bossFocusT > 0) game.bossFocusT = Math.max(0, game.bossFocusT - dt);
     if (game.kickX) game.kickX *= Math.pow(0.0008, dt);
     if (game.kickY) game.kickY *= Math.pow(0.0012, dt);
     if (game.recoverT > 0) game.recoverT = Math.max(0, game.recoverT - dt);
@@ -5276,6 +5321,16 @@
 
     ctx.save();
     if (game.kickX || game.kickY) ctx.translate(game.kickX || 0, game.kickY || 0);
+    if (game.bossFocusT > 0) {
+      const fb = enemies.filter(function (e2) { return e2.isBoss && !e2.dead; })[0];
+      if (fb) {
+        const k = game.bossFocusT / (game.bossFocusMax || 1.7);
+        const z = 1 + 0.18 * Math.min(1, k * 1.6);
+        ctx.translate(fb.x, fb.y - fb.h * 0.5);
+        ctx.scale(z, z);
+        ctx.translate(-fb.x, -(fb.y - fb.h * 0.5));
+      }
+    }
     if (game.shake > 0.3) {
       ctx.translate(rand(-1, 1) * game.shake, rand(-1, 1) * game.shake);
     }
@@ -10643,6 +10698,27 @@
             document.body.classList.add('is-cutscene');
             if (truendEl) truendEl.classList.add('show');
           }, 100);
+        } else if (sc === 'phasecine') {
+          setTimeout(async function () {
+            const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+            startGame(true);
+            cineActive = false;
+            clearTimeout(cineTimer);
+            document.querySelectorAll('.cine.show, .dialog.show, .notice.show').forEach(function (x) { x.classList.remove('show'); });
+            dialogQueue = [];
+            game.stage = 0;
+            beginStage(true);
+            game.state = 'play';
+            game.bossSpawned = true;
+            spawnBoss('grok');
+            const b = enemies.filter(function (e) { return e.isBoss; })[0];
+            b.hp = b.maxHp * 0.55;
+            hurtEnemy(b, b.maxHp * 0.1, 0, 0);
+            await sleep(200);
+            const dlg = document.getElementById('dialog');
+            const txt = dlg ? dlg.textContent : '';
+            document.title = 'PHASECINE state=' + game.state + ' focus=' + (game.bossFocusT || 0).toFixed(2) + ' story=' + (txt.indexOf('大人形态') >= 0) + ' bossAlive=' + (b && !b.dead);
+          }, 600);
         } else if (sc === 'bosscine') {
           const ms = /[?&]stage=(\d+)/.exec(qs);
           const stIdx = ms ? Math.max(0, Math.min(STAGES.length - 1, parseInt(ms[1], 10))) : 0;
