@@ -8810,7 +8810,9 @@
     { idx: 1, key: 'hero_bluemaid', name: 'DeepSeek 娘', desc: '思维链 / 开源' },
     { idx: 5, key: 'kimi', name: 'Kimi 娘', desc: '长文本·记忆 / 超长上下文' },
     { idx: 4, key: 'qwen', name: 'Qwen 娘', desc: '千问·多模态 / 通义万相' },
-    { idx: 8, key: 'seed', name: 'SEED 娘', desc: 'seedance / 数据倾倒' }
+    { idx: 8, key: 'seed', name: 'SEED 娘', desc: 'seedance / 数据倾倒' },
+    { idx: 9, key: 'doubao_winter', name: '冬装豆包', desc: '视频生成 / 数据暴走' },
+    { idx: 10, key: 'doubao', name: '豆包（豆奶）', desc: '豆奶冲撞 / 视频生成' }
   ];
 
   /* 隐藏决战：四轮车轮战 + 最终强化形态 */
