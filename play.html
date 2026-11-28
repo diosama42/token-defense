@@ -5885,7 +5885,7 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
       startGame();
       return;
     }
-    if (game.portalPick && e.code === keyOf('enter')) { enterPortal(); return; }
+    if ((game.portalPick || game.shrineActive) && e.code === keyOf('enter')) { enterPortal(); return; }
     if (e.code === keyOf('attack')) { rippleAct('attack'); input.held.attack = true; doAttack(); }
     if (e.code === keyOf('jump')) { flashJump(); input.jumpQueued = true; }
     if (e.code === keyOf('skill')) doSkill();
@@ -6928,6 +6928,7 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
       if (game.combo > (game.stageMaxCombo || 0)) game.stageMaxCombo = game.combo;
 
       updatePlayer(d, dt, game.slow > 0);
+      if (game.shrineActive) { updateShrine(dt); return; }
       updateEnemies(d);
       updatePBullets(d);
       for (let ti = tracers.length - 1; ti >= 0; ti--) { tracers[ti].life -= dt; if (tracers[ti].life <= 0) tracers.splice(ti, 1); }
@@ -8878,8 +8879,14 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
     const btn = document.getElementById('btn-enter');
     if (!btn) return;
     const near = game.portalPick ? nearestPortal() : null;
-    const ok = !!(near && near.dist < U(95));
-    btn.textContent = '进入 ' + keyName(keyOf('enter'));
+    let ok = false;
+    if (game.shrineActive) {
+      ok = nearShrineStatue() || !!nearShrineExit();
+      btn.textContent = nearShrineStatue() ? '虔拜 ' + keyName(keyOf('enter')) : '离开 ' + keyName(keyOf('enter'));
+    } else {
+      ok = !!(near && near.dist < U(95));
+      btn.textContent = '进入 ' + keyName(keyOf('enter'));
+    }
     btn.classList.toggle('show', ok);
   }
 
@@ -9019,6 +9026,11 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
   }
 
   function enterPortal() {
+    if (game.shrineActive) {
+      if (nearShrineStatue()) { prayShrine(); return; }
+      if (nearShrineExit()) { finishShrine(); return; }
+      return;
+    }
     if (!game.portalPick) return;
     const near = nearestPortal();
     if (!near || near.dist >= U(95)) return;
@@ -9040,7 +9052,7 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
     }
     if (p.eliteGate) { game.eliteFixed = true; startRoom('elite'); return; }
     if (p.type === 'shop') { openRoomShop(); return; }
-    if (p.type === 'statue') { showStatueRoom(); return; }
+    if (p.type === 'statue') { startShrineScene(); return; }
     if (p.type === 'chest') { showChestRoom(); return; }
     if (p.type === 'event') { showEventRoom(); return; }
     startRoom(p.type);
@@ -9642,64 +9654,135 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
     panel.classList.add('show');
   }
 
-  function showStatueRoom() {
-    game.state = 'node';
+  function startShrineScene() {
     roomHideAll();
-    document.body.classList.add('is-room');
-    const panel = document.getElementById('rest');
-    const grid = document.getElementById('rest-grid');
-    const coinsEl = document.getElementById('rest-coins');
-    const title = panel ? panel.querySelector('.rooms__title') : null;
-    const kicker = panel ? panel.querySelector('.rooms__k') : null;
-    if (!panel || !grid) return;
-    if (title) title.textContent = '石化 AI 神像';
-    if (kicker) kicker.textContent = 'PETRIFIED SHRINE';
-    if (coinsEl) coinsEl.textContent = '金币 ' + game.coins + ' · 选择一尊石化 AI，继承她的技能';
+    document.body.classList.remove('is-room', 'is-cutscene');
+    document.body.classList.add('is-playing');
+    game.state = 'play';
+    game.roomActive = false;
+    game.portalPick = false;
+    game.shrineActive = true;
+    game.bossSpawned = false;
+    enemies = [];
+    ebullets = [];
+    pbullets = [];
+    const pool = HEROES.filter(function (h) { return STATUE_BUFFS[h.key]; });
+    const hero = pool[Math.floor(Math.random() * pool.length)];
+    game.shrine = { hero: hero, buff: STATUE_BUFFS[hero.key], prayed: false, t: 0, glow: 0 };
+    player.x = W * 0.3;
+    player.y = groundY;
+    player.vx = 0;
+    player.vy = 0;
+    player.onGround = true;
+    updateEnterBtn();
+  }
 
-    const pool = HEROES.filter(function (h) {
-      return Object.prototype.hasOwnProperty.call(STATUE_BUFFS, h.key);
-    }).slice();
-    for (let i = pool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+  function nearShrineStatue() {
+    return game.shrineActive && Math.abs(player.x - W * 0.5) < U(115);
+  }
+
+  function nearShrineExit() {
+    if (!game.shrineActive) return null;
+    const xs = [W * 0.13, W * 0.87];
+    for (let i = 0; i < xs.length; i++) if (Math.abs(player.x - xs[i]) < U(80)) return xs[i];
+    return null;
+  }
+
+  function prayShrine() {
+    if (!game.shrineActive || !game.shrine || game.shrine.prayed || !nearShrineStatue()) return;
+    const sh = game.shrine;
+    sh.prayed = true;
+    sh.glow = 2.2;
+    sh.buff.apply();
+    rings.push({ x: W * 0.5, y: groundY - U(80), r0: U(20), r1: U(260), w: U(7), life: 0.6, max: 0.6, color: '255,209,102' });
+    for (let i = 0; i < 18; i++) spawnSparks(W * 0.5, groundY - U(70), '255,209,102', 2);
+    game.flash = 0.3;
+    sfx(520, 0.3, 'triangle', 0.06);
+    showDialog([
+      { name: '石化·' + sh.hero.name, portrait: sh.hero.key, text: '……你来了。[w=260]我的力量还没完全冷掉。' },
+      { name: '文心一言', portrait: 'wenxin', text: '虔拜完成。' + sh.hero.name + ' 的技能已经借给你了。' }
+    ], function () { game.state = 'play'; addText(W * 0.5, H * 0.3, '获得：' + sh.buff.desc, '255,209,102', 16); });
+  }
+
+  function finishShrine() {
+    game.shrineActive = false;
+    game.shrine = null;
+    advanceRoomStep();
+  }
+
+  function updateShrine(dt) {
+    if (!game.shrine) return;
+    game.shrine.t += dt;
+    game.shrine.glow = Math.max(0, game.shrine.glow - dt);
+    updateEnterBtn();
+  }
+
+  function drawShrineScene() {
+    if (!game.shrine) return;
+    const sh = game.shrine;
+    const sx = W * 0.5;
+    const bob = Math.sin(sh.t * 1.6) * U(2.5);
+    ctx.save();
+    /* 两侧传送门 */
+    for (let i = 0; i < 2; i++) {
+      const gx = i === 0 ? W * 0.13 : W * 0.87;
+      ctx.save();
+      ctx.translate(gx, groundY - U(2));
+      const h = U(150);
+      const w = U(54);
+      ctx.strokeStyle = 'rgba(150,220,255,0.65)';
+      ctx.lineWidth = U(2);
+      ctx.beginPath(); ctx.ellipse(0, -h * 0.5, w, h * 0.5, 0, 0, TAU); ctx.stroke();
+      ctx.globalAlpha = 0.18;
+      ctx.fillStyle = 'rgba(150,220,255,0.7)';
+      ctx.beginPath(); ctx.ellipse(0, -h * 0.5, w, h * 0.5, 0, 0, TAU); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#dff6ff';
+      ctx.font = '700 ' + U(11) + 'px "PingFang SC", system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('离开', 0, -h - U(10));
+      ctx.restore();
     }
-    const picks = pool.slice(0, 3);
-
-    grid.innerHTML = '';
-    picks.forEach(function (hero) {
-      const buff = STATUE_BUFFS[hero.key];
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'rooms__card rooms__card--main statue-card';
-      b.disabled = game.coins < buff.cost;
-      b.innerHTML = '<div class="statue-thumb"><img src="assets/sprites/' + (hero.key || '') + '.webp" alt="" /></div>' +
-        '<b>石化 · ' + hero.name + '</b><span>' + buff.desc + '</span><i class="rooms__price">' + buff.cost + ' 金币</i>';
-      b.addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (game.coins < buff.cost) return;
-        game.coins -= buff.cost;
-        buff.apply();
-        addText(player.x, player.y - U(130), hero.name + ' 的技能已继承', '255,209,102', 18);
-        sfx(560, 0.25, 'triangle', 0.05);
-        panel.classList.remove('show');
-        document.body.classList.remove('is-room');
-        advanceRoomStep();
-      });
-      grid.appendChild(b);
-    });
-
-    const leave = document.createElement('button');
-    leave.type = 'button';
-    leave.className = 'rooms__card';
-    leave.innerHTML = '<b>离开神像</b><span>不花金币，直接去下一间</span>';
-    leave.addEventListener('click', function (e) {
-      e.stopPropagation();
-      panel.classList.remove('show');
-      document.body.classList.remove('is-room');
-      advanceRoomStep();
-    });
-    grid.appendChild(leave);
-    panel.classList.add('show');
+    /* 神像底座与光晕 */
+    const aura = sh.prayed ? 0.6 : 0.28 + 0.12 * Math.sin(sh.t * 2);
+    const rg = ctx.createRadialGradient(sx, groundY - U(70), U(10), sx, groundY - U(70), U(130));
+    rg.addColorStop(0, 'rgba(255,220,150,' + (aura * 0.55).toFixed(2) + ')');
+    rg.addColorStop(1, 'rgba(255,220,150,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(sx - U(140), groundY - U(210), U(280), U(220));
+    ctx.fillStyle = 'rgba(60,62,70,0.95)';
+    rr(sx - U(42), groundY - U(26), U(84), U(26), U(5));
+    ctx.fill();
+    ctx.fillStyle = 'rgba(180,185,195,0.5)';
+    rr(sx - U(30), groundY - U(40), U(60), U(14), U(3));
+    ctx.fill();
+    /* 石像立绘 */
+    const img = SPR[sh.hero.key];
+    if (img && img.width) {
+      const iw = U(118), ih = iw * (img.height / img.width);
+      ctx.save();
+      ctx.filter = sh.prayed ? 'grayscale(0.45) brightness(0.92)' : 'grayscale(1) brightness(0.72) contrast(1.1)';
+      ctx.globalAlpha = sh.prayed ? 0.95 : 0.9;
+      ctx.drawImage(img, sx - iw / 2, groundY - U(40) - ih + bob, iw, ih);
+      ctx.restore();
+      if (sh.prayed) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(0.8, sh.glow * 0.4);
+        ctx.fillStyle = 'rgba(255,220,150,0.5)';
+        ctx.beginPath(); ctx.arc(sx, groundY - U(120), U(90), 0, TAU); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    }
+    ctx.fillStyle = 'rgba(220,240,255,0.85)';
+    ctx.font = '700 ' + U(13) + 'px "PingFang SC", system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('石化 · ' + sh.hero.name, sx, groundY - U(200));
+    if (nearShrineStatue() && !sh.prayed) {
+      ctx.fillStyle = '#ffe6a8';
+      ctx.font = '800 ' + U(12) + 'px "PingFang SC", system-ui';
+      ctx.fillText('按 ' + keyName(keyOf('enter')) + ' 虔拜', sx, groundY - U(222));
+    }
+    ctx.restore();
   }
 
   function showBossRest() {
@@ -9867,6 +9950,7 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
     drawWarns();
     drawCastBar();
     if (game.portalPick) { drawPortals(); drawMiniMap(); }
+    if (game.shrineActive) drawShrineScene();
 
     if (supports.length > 6) supports.splice(0, supports.length - 6);
     if (texts.length > 60) texts.splice(0, texts.length - 60);
@@ -17561,6 +17645,39 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
             const rows = document.querySelectorAll('#rank-list .rank__row');
             document.title = 'SHARE meta=' + (meta ? meta.textContent : '-') + ' rows=' + rows.length + ' scores=' + ((SAVE.scores || []).length) + ' grade=' + game.runGrade;
           }, 700);
+        } else if (sc === 'shrineshot') {
+          setTimeout(function () {
+            startGame(true);
+            cineActive = false;
+            clearTimeout(cineTimer);
+            document.querySelectorAll('.cine.show, .dialog.show, .notice.show').forEach(function (x) { x.classList.remove('show'); });
+            dialogQueue = [];
+            game.stage = 0;
+            beginStage(true);
+            startShrineScene();
+            player.x = W * 0.5;
+            updateEnterBtn();
+          }, 600);
+        } else if (sc === 'shrine2') {
+          setTimeout(async function () {
+            const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+            startGame(true);
+            cineActive = false;
+            clearTimeout(cineTimer);
+            document.querySelectorAll('.cine.show, .dialog.show, .notice.show').forEach(function (x) { x.classList.remove('show'); });
+            dialogQueue = [];
+            game.stage = 0;
+            game.nodeCount = 1;
+            beginStage(true);
+            startShrineScene();
+            await sleep(300);
+            const before = !!game.shrineActive;
+            player.x = W * 0.5;
+            window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', key: 'f', bubbles: true }));
+            await sleep(400);
+            const prayed = !!(game.shrine && game.shrine.prayed);
+            document.title = 'SHRINE2 active=' + before + ' prayed=' + prayed + ' buffs=' + game.buffs.length + ' state=' + game.state;
+          }, 600);
         } else if (sc === 'dailyhero') {
           setTimeout(async function () {
             const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
