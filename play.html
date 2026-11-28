@@ -9321,7 +9321,9 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
   }
 
   function purchaseBuff() {
+    if ((game.shopBuffBought || 0) >= 3) return false;
     if (game.coins < 50) return false;
+    game.shopBuffBought = (game.shopBuffBought || 0) + 1;
     game.coins -= 50;
     const b = pick(BUFFS);
     b.apply();
@@ -9450,7 +9452,7 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
     if (!game.shopStock) shopRollStock();
     if (title) title.textContent = '商店';
     if (kicker) kicker.textContent = 'SHOP';
-    if (coinsEl) coinsEl.textContent = '当前金币：' + game.coins + ' · 每次刷新商品不同';
+    if (coinsEl) coinsEl.textContent = '当前金币：' + game.coins + ' · 词条 ' + Math.min(3, game.shopBuffBought || 0) + '/3 · 刷新 ' + Math.min(2, game.shopRefreshCount || 0) + '/2';
     grid.innerHTML = '';
     game.shopStock.forEach(function (it, idx) {
       const b = document.createElement('button');
@@ -9462,10 +9464,12 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
       b.addEventListener('click', function (e) {
         e.stopPropagation();
         if (it.sold) return;
+        if ((game.shopBuffBought || 0) >= 3) { roomWarn(panel, '本局商店词条已购满 3 个'); return; }
         if (game.coins < it.price) { roomWarn(panel, '金币不足，还差 ' + (it.price - game.coins) + ' 金币'); sfx(180, 0.12, 'square', 0.05); return; }
         const buff = BUFFS.filter(function (x) { return x.name === it.name; })[0];
         if (!buff) return;
         game.coins -= it.price;
+        game.shopBuffBought = (game.shopBuffBought || 0) + 1;
         buff.apply();
         game.buffs.push(buff.name);
         applySetBonuses();
@@ -9586,8 +9590,10 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
     refresh.innerHTML = '<b>刷新商品</b><span>换一批随机词条</span><i class="rooms__price">25 金币</i>';
     refresh.addEventListener('click', function (e) {
       e.stopPropagation();
+      if ((game.shopRefreshCount || 0) >= 2) { roomWarn(panel, '本次商店刷新次数已用完'); return; }
       if (game.coins < 25) { roomWarn(panel, '金币不足，还差 ' + (25 - game.coins) + ' 金币'); sfx(180, 0.12, 'square', 0.05); return; }
       game.coins -= 25;
+      game.shopRefreshCount = (game.shopRefreshCount || 0) + 1;
       shopRollStock();
       sfx(700, 0.1, 'sine', 0.04);
       renderShopPanel();
@@ -9609,6 +9615,7 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
 
   function openRoomShop() {
     game.state = 'node';
+    game.shopRefreshCount = 0;
     roomHideAll();
     document.body.classList.add('is-room');
     shopRollStock();
@@ -14003,6 +14010,8 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
     game.roomType = null;
     game.scoreMul = 1;
     game.fullPower = false;
+    game.shopBuffBought = 0;
+    game.shopRefreshCount = 0;
     game.statueRate = 1;
     game.statueExtraShot = false;
     game.statueRegen = 0;
@@ -17596,6 +17605,33 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
               document.title = 'CYCLE afterSecond=' + afterSecond + ' afterThird=' + SAVE.cycle + ' foreignLocked=' + SAVE.foreignLocked;
             }, 300);
           }, 600);
+        } else if (sc === 'shopcap') {
+          setTimeout(async function () {
+            const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+            startGame(true);
+            cineActive = false;
+            clearTimeout(cineTimer);
+            document.querySelectorAll('.cine.show, .dialog.show, .notice.show').forEach(function (x) { x.classList.remove('show'); });
+            dialogQueue = [];
+            game.stage = 0;
+            beginStage(true);
+            game.coins = 1000;
+            game.shopBuffBought = 0;
+            game.shopRefreshCount = 0;
+            openRoomShop();
+            const clickStock = function () {
+              const b = Array.prototype.filter.call(document.querySelectorAll('#rest-grid .rooms__card'), function (x) { return x.querySelector('.rooms__price') && x.textContent.indexOf('金币') >= 0; })[0];
+              if (b) b.click();
+            };
+            for (let i = 0; i < 5; i++) { clickStock(); await sleep(50); }
+            const bought = game.shopBuffBought;
+            const refresh = function () {
+              const b = Array.prototype.filter.call(document.querySelectorAll('#rest-grid .rooms__card'), function (x) { return x.textContent.indexOf('刷新商品') >= 0; })[0];
+              if (b) b.click();
+            };
+            refresh(); refresh(); refresh();
+            document.title = 'SHOPCAP bought=' + bought + ' refresh=' + game.shopRefreshCount + ' buffs=' + game.buffs.length;
+          }, 700);
         } else if (sc === 'shopstory') {
           setTimeout(function () {
             startGame(true);
