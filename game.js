@@ -2391,7 +2391,7 @@
       }
 
       /* 最后 10 秒：按当前阶段真实剩余时间报警 */
-      if (!game.portalPick) {
+      if (!game.portalPick && !game.shrineActive) {
         let rem = null;
         if (game.roomActive) rem = Math.ceil((game.roomTarget || 0) - (game.roomT || 0));
         else if (!game.bossSpawned && STAGES[game.stage]) rem = Math.ceil(STAGES[game.stage].defense - game.stageT);
@@ -7216,6 +7216,25 @@
       ctx.restore();
       return;
     }
+    if (game.shrineActive) {
+      const by = H < 520 ? H * 0.2 : U(96);
+      ctx.save();
+      ctx.globalAlpha = 0.86;
+      ctx.fillStyle = 'rgba(7,12,22,0.62)';
+      rr(W * 0.5 - U(105), by, U(210), U(30), U(10));
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,209,102,0.45)';
+      ctx.lineWidth = U(1.2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffe6a8';
+      ctx.font = '800 ' + (13 * S).toFixed(0) + 'px "PingFang SC", system-ui';
+      ctx.fillText('石化神像 · 虔拜', W * 0.5, by + U(15));
+      ctx.restore();
+      return;
+    }
     const st = STAGES[game.stage];
     if (!st) return;
     const by = H < 520 ? H * 0.2 : U(96);
@@ -7305,8 +7324,8 @@
       ctx.globalAlpha = 0.7;
       ctx.font = '700 ' + (9 * S).toFixed(0) + 'px "PingFang SC", system-ui';
       ctx.fillStyle = 'rgba(110,247,180,0.85)';
-      const buffLine = game.buffs.slice(-6).join(' · ') + (game.buffs.length > 6 ? ' …' : '');
-      ctx.fillText('强化：' + buffLine, W * 0.5, H * 0.385);
+      const buffLine = game.buffs.length > 4 ? '… ' + game.buffs.slice(-4).join(' · ') : game.buffs.join(' · ');
+      ctx.fillText('强化 ' + game.buffs.length + ' 项：' + buffLine, W * 0.5, H * 0.385);
     }
 
     /* 弹色图例（带底衬，任何场景都看得清） */
