@@ -4272,7 +4272,9 @@
         const taken = game.map.chosen[L] === c;
         ctx.beginPath();
         ctx.arc(x, y, secretNode ? U(4.6) : active ? U(4) : U(2.6), 0, TAU);
-        const secretNode = game.map.layers[L][c].secret;
+        const mapNode = game.map.layers[L] && game.map.layers[L][c];
+        if (!mapNode) continue;
+        const secretNode = mapNode.secret;
         ctx.fillStyle = secretNode ? 'rgba(255,230,150,0.95)' : active ? 'rgba(255,209,102,0.98)' : taken ? 'rgba(110,247,180,0.85)' : 'rgba(150,200,230,0.3)';
         ctx.fill();
         if (active) {
@@ -4319,7 +4321,7 @@
     player.vx = 0;
     player.vy = 0;
     player.onGround = true;
-    if (!game.map) game.map = genChapterMap(game.stage);
+    if (!game.map || !game.map.layers || !game.map.layers[0] || game.map.layers[0].length < 3) game.map = genChapterMap(game.stage);
     const layer = game.map.layers[game.map.layer] || game.map.layers[0];
     const avail = (game.map.available || [0, 1, 2]).filter(function (c) { return layer[c]; });
     const picks = avail.map(function (c) {
@@ -10301,6 +10303,13 @@
           ctx.font = '600 ' + (16 * S).toFixed(0) + 'px "PingFang SC", system-ui';
           ctx.textAlign = 'center';
           ctx.fillText('画面抖了一下，正在自动恢复…', W * 0.5, H * 0.5);
+          try {
+            ctx.globalAlpha = 0.7;
+            ctx.font = '500 ' + (10 * S).toFixed(0) + 'px ui-monospace, monospace';
+            ctx.fillStyle = '#ff9db0';
+            ctx.fillText(String(window.__ERR || '').split('\n')[0].slice(0, 90), W * 0.5, H * 0.5 + U(24));
+            ctx.globalAlpha = 1;
+          } catch (e6) { /* ignore */ }
         } catch (e4) { /* ignore */ }
       }
     }
@@ -11306,6 +11315,41 @@
               ' pick=' + (pick ? Math.round(pick.getBoundingClientRect().width) : '-') +
               ' item=' + (item ? Math.round(item.getBoundingClientRect().width) : '-') +
               ' mq=' + window.matchMedia('(max-width: 560px)').matches;
+          }, 600);
+        } else if (sc === 'enverr2') {
+          setTimeout(async function () {
+            const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+            startGame(true);
+            cineActive = false;
+            clearTimeout(cineTimer);
+            document.querySelectorAll('.cine.show, .dialog.show, .notice.show').forEach(function (x) { x.classList.remove('show'); });
+            dialogQueue = [];
+            game.stage = 0;
+            game.nodeCount = 0;
+            game.map = { layers: [
+              [{ type: 'wave', col: 0, secret: false, next: [0,1] }, { type: 'shop', col: 1, secret: false, next: [1,2] }, { type: 'chest', col: 2, secret: true, next: [2,0] }],
+              [{ type: 'wave', col: 0, secret: false, next: [0,1] }, { type: 'event', col: 1, secret: false, next: [1,2] }, { type: 'statue', col: 2, secret: true, next: [2,0] }],
+              [{ type: 'wave', col: 0, secret: false, next: [] }, { type: 'reward', col: 1, secret: false, next: [] }, { type: 'chest', col: 2, secret: true, next: [] }]
+            ], layer: 0, available: [0,1,2], chosen: [] };
+            game.portalPick = true;
+            showNodeSelect();
+            await sleep(800);
+            document.title = 'ENVERR2 count=' + (window.__ERR_COUNT || 0) + ' err=' + String(window.__ERR || 'none').slice(0, 200).replace(/\n/g, ' | ');
+          }, 600);
+        } else if (sc === 'enverr') {
+          setTimeout(async function () {
+            const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+            startGame(true);
+            cineActive = false;
+            clearTimeout(cineTimer);
+            document.querySelectorAll('.cine.show, .dialog.show, .notice.show').forEach(function (x) { x.classList.remove('show'); });
+            dialogQueue = [];
+            game.stage = 0;
+            game.nodeCount = 0;
+            beginStage();
+            showNodeSelect();
+            await sleep(800);
+            document.title = 'ENVERR count=' + (window.__ERR_COUNT || 0) + ' err=' + String(window.__ERR || 'none').slice(0, 180).replace(/\n/g, ' | ');
           }, 600);
         } else if (sc === 'roomui') {
           setTimeout(function () {
