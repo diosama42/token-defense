@@ -4746,6 +4746,9 @@
         } else if (!ok && old < (price || 0)) {
           roomWarn(panel, '金币不足，还差 ' + ((price || 0) - old) + ' 金币');
           sfx(180, 0.12, 'square', 0.05);
+        } else if (!ok) {
+          roomWarn(panel, '该商品已达到本局上限');
+          sfx(180, 0.12, 'square', 0.05);
         }
       });
       grid.appendChild(b);
@@ -4827,13 +4830,13 @@
     const storyCard = document.createElement('button');
     storyCard.type = 'button';
     storyCard.className = 'rooms__card' + (domesticLocked.length ? ' rooms__card--main' : '');
-    storyCard.disabled = !domesticLocked.length;
+    storyCard.disabled = false;
     storyCard.innerHTML = '<b>购买国产 AI 剧情</b><span>' +
       (domesticLocked.length ? '解锁一位国产 AI 的支线：' + domesticLocked[0].name : '国产 AI 已全部招募') +
       '</span>' + (domesticLocked.length ? '<i class="rooms__price">80 金币</i>' : '');
     storyCard.addEventListener('click', function (e) {
       e.stopPropagation();
-      if (!domesticLocked.length) return;
+      if (!domesticLocked.length) { roomWarn(panel, '国产 AI 已全部招募'); return; }
       if ((game.shopStoryCount || 0) >= 1) { roomWarn(panel, '本局国产 AI 剧情已购买过'); return; }
       if (game.coins < 80) { roomWarn(panel, '金币不足，还差 ' + (80 - game.coins) + ' 金币'); return; }
       game.coins -= 80;
@@ -4848,13 +4851,13 @@
     const modelCard = document.createElement('button');
     modelCard.type = 'button';
     modelCard.className = 'rooms__card' + (game.fullPower ? '' : ' rooms__card--main');
-    modelCard.disabled = !!game.fullPower;
+    modelCard.disabled = false;
     modelCard.innerHTML = '<b>强化 AI 模型</b><span>' +
       (game.fullPower ? '已强化：当前为大人形态' : '让当前 AI 进化为大人形态：伤害 +25% · 生命 +30') +
       '</span>' + (game.fullPower ? '' : '<i class="rooms__price">100 金币</i>');
     modelCard.addEventListener('click', function (e) {
       e.stopPropagation();
-      if (game.fullPower) return;
+      if (game.fullPower) { roomWarn(panel, '本局已经强化过 AI 模型'); return; }
       if (game.coins < 100) { roomWarn(panel, '金币不足，还差 ' + (100 - game.coins) + ' 金币'); return; }
       game.coins -= 100;
       game.fullPower = true;
@@ -4873,11 +4876,11 @@
     const removeCard = document.createElement('button');
     removeCard.type = 'button';
     removeCard.className = 'rooms__card';
-    removeCard.disabled = !game.buffs.length;
+    removeCard.disabled = false;
     removeCard.innerHTML = '<b>删除词条</b><span>' + (game.buffs.length ? '移除最近获得的词条：' + game.buffs[game.buffs.length - 1] : '没有可删除的词条') + '</span><i class="rooms__price">40 金币</i>';
     removeCard.addEventListener('click', function (e) {
       e.stopPropagation();
-      if (!game.buffs.length) return;
+      if (!game.buffs.length) { roomWarn(panel, '当前没有可删除的词条'); return; }
       if ((game.shopDelCount || 0) >= 2) { roomWarn(panel, '本局删除词条次数已用完'); return; }
       if (game.coins < 40) { roomWarn(panel, '金币不足，还差 ' + (40 - game.coins) + ' 金币'); return; }
       game.coins -= 40;
@@ -4892,11 +4895,11 @@
     const upgradeCard = document.createElement('button');
     upgradeCard.type = 'button';
     upgradeCard.className = 'rooms__card';
-    upgradeCard.disabled = !game.buffs.length;
+    upgradeCard.disabled = false;
     upgradeCard.innerHTML = '<b>强化词条</b><span>' + (game.buffs.length ? '随机让一个已有词条再触发一次' : '没有可强化的词条') + '</span><i class="rooms__price">70 金币</i>';
     upgradeCard.addEventListener('click', function (e) {
       e.stopPropagation();
-      if (!game.buffs.length) return;
+      if (!game.buffs.length) { roomWarn(panel, '当前没有可强化的词条'); return; }
       if ((game.shopUpgCount || 0) >= 2) { roomWarn(panel, '本局强化词条次数已用完'); return; }
       if (game.coins < 70) { roomWarn(panel, '金币不足，还差 ' + (70 - game.coins) + ' 金币'); return; }
       game.coins -= 70;
@@ -6675,6 +6678,29 @@
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = Math.min(0.8, p.hurt * 2.8);
         ctx.drawImage(img, -sprW * 0.5, -sprH, sprW, sprH);
+        ctx.restore();
+      }
+      if (game.fullPower && hero.key === 'hero_purple2') {
+        /* 大人形态的龙角：补回额头以上的角 */
+        ctx.save();
+        ctx.translate(0, -sprH + U(30));
+        ctx.fillStyle = 'rgba(245,240,255,0.96)';
+        ctx.strokeStyle = 'rgba(170,120,255,0.9)';
+        ctx.lineWidth = U(2);
+        [-1, 1].forEach(function (side) {
+          ctx.beginPath();
+          ctx.moveTo(side * U(10), U(6));
+          ctx.quadraticCurveTo(side * U(30), -U(18), side * U(34), -U(42));
+          ctx.quadraticCurveTo(side * U(20), -U(28), side * U(4), -U(4));
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(side * U(12), U(2));
+          ctx.quadraticCurveTo(side * U(24), -U(10), side * U(26), -U(24));
+          ctx.strokeStyle = 'rgba(120,80,220,0.65)';
+          ctx.stroke();
+        });
         ctx.restore();
       }
     } else {
@@ -11952,6 +11978,22 @@
             if (el2) el2.classList.add('show');
             document.title = 'CH ' + document.querySelectorAll('.chapter-card').length + ' locked=' + document.querySelectorAll('.chapter-card.is-locked').length;
           }, 700);
+        } else if (sc === 'hornshot') {
+          setTimeout(function () {
+            startGame(true);
+            cineActive = false;
+            clearTimeout(cineTimer);
+            document.querySelectorAll('.cine.show, .dialog.show, .notice.show').forEach(function (x) { x.classList.remove('show'); });
+            dialogQueue = [];
+            heroIndex = 0;
+            game.stage = 0;
+            beginStage(true);
+            game.fullPower = true;
+            player.fullPower = true;
+            player.hp = player.maxHp;
+            game.roomFade = 0;
+            document.title = 'HORNSHOT full=' + game.fullPower;
+          }, 600);
         } else if (sc === 'chapterhero') {
           setTimeout(async function () {
             const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
