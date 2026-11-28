@@ -4602,7 +4602,9 @@
   }
 
   function purchaseReroll() {
+    if ((game.shopRerollCount || 0) >= 2) return false;
     if (game.coins < 50 || game.buffs.length < 1) return false;
+    game.shopRerollCount = (game.shopRerollCount || 0) + 1;
     game.coins -= 50;
     const idx = Math.floor(Math.random() * game.buffs.length);
     const old = game.buffs.splice(idx, 1)[0];
@@ -4616,7 +4618,9 @@
   }
 
   function purchaseRemove() {
+    if ((game.shopRemoveCount || 0) >= 2) return false;
     if (game.coins < 40 || game.buffs.length < 1) return false;
+    game.shopRemoveCount = (game.shopRemoveCount || 0) + 1;
     game.coins -= 40;
     const removed = game.buffs.pop();
     rebuildPlayerStats();
@@ -4685,7 +4689,9 @@
   }
 
   function purchaseEquip() {
+    if ((game.shopEquipCount || 0) >= 2) return false;
     if (game.coins < 60) return false;
+    game.shopEquipCount = (game.shopEquipCount || 0) + 1;
     game.coins -= 60;
     player.maxHp += 30;
     player.hp = Math.min(player.maxHp, player.hp + 30);
@@ -4828,8 +4834,10 @@
     storyCard.addEventListener('click', function (e) {
       e.stopPropagation();
       if (!domesticLocked.length) return;
+      if ((game.shopStoryCount || 0) >= 1) { roomWarn(panel, '本局国产 AI 剧情已购买过'); return; }
       if (game.coins < 80) { roomWarn(panel, '金币不足，还差 ' + (80 - game.coins) + ' 金币'); return; }
       game.coins -= 80;
+      game.shopStoryCount = 1;
       const target = domesticLocked[Math.floor(Math.random() * domesticLocked.length)];
       unlockHero(target.key);
       renderShopPanel();
@@ -4870,8 +4878,10 @@
     removeCard.addEventListener('click', function (e) {
       e.stopPropagation();
       if (!game.buffs.length) return;
+      if ((game.shopDelCount || 0) >= 2) { roomWarn(panel, '本局删除词条次数已用完'); return; }
       if (game.coins < 40) { roomWarn(panel, '金币不足，还差 ' + (40 - game.coins) + ' 金币'); return; }
       game.coins -= 40;
+      game.shopDelCount = (game.shopDelCount || 0) + 1;
       const removed = game.buffs.pop();
       rebuildPlayerStats();
       showAchvToast('已删除词条', removed);
@@ -4887,8 +4897,10 @@
     upgradeCard.addEventListener('click', function (e) {
       e.stopPropagation();
       if (!game.buffs.length) return;
+      if ((game.shopUpgCount || 0) >= 2) { roomWarn(panel, '本局强化词条次数已用完'); return; }
       if (game.coins < 70) { roomWarn(panel, '金币不足，还差 ' + (70 - game.coins) + ' 金币'); return; }
       game.coins -= 70;
+      game.shopUpgCount = (game.shopUpgCount || 0) + 1;
       const name = game.buffs[Math.floor(Math.random() * game.buffs.length)];
       const buff = BUFFS.filter(function (b) { return b.name === name; })[0];
       if (buff) buff.apply();
@@ -9365,6 +9377,12 @@
     game.fullPower = false;
     game.shopBuffBought = 0;
     game.shopRefreshCount = 0;
+    game.shopDelCount = 0;
+    game.shopUpgCount = 0;
+    game.shopStoryCount = 0;
+    game.shopEquipCount = 0;
+    game.shopRerollCount = 0;
+    game.shopRemoveCount = 0;
     game.statueRate = 1;
     game.statueExtraShot = false;
     game.statueRegen = 0;
