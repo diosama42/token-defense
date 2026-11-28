@@ -6886,6 +6886,7 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
    * ========================================================= */
   function step(dt) {
     game.time += dt;
+    if (game.daily && game.state === 'play' && !player.dead) game.dailyTime = (game.dailyTime || 0) + dt;
     if (game.roomFade > 0) game.roomFade = Math.max(0, game.roomFade - dt * 2.2);
     if (game.kickX) game.kickX *= Math.pow(0.0008, dt);
     if (game.kickY) game.kickY *= Math.pow(0.0012, dt);
@@ -7337,6 +7338,11 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
       const a = Math.atan2((player.y - U(72)) - (e.y - U(50)), player.x - e.x);
       ebullet(e.x, e.y - e.h * 0.62, a, U(230), BULLET_COLORS.normal, U(14), pick(['对不起', '我错了', '抱歉']));
       sfx(520, 0.05, 'sine', 0.02);
+    } else if (e.kind === 'slime') {
+      e.fireT = 2.2;
+      const a = Math.atan2((player.y - U(72)) - (e.y - U(46)), player.x - e.x);
+      ebullet(e.x, e.y - e.h * 0.6, a, U(210), BULLET_COLORS.normal, U(9));
+      sfx(360, 0.04, 'square', 0.015);
     } else if (e.kind === 'laugh') {
       /* 精英黄奶蛙：捧腹大笑声波，震退 + 眩晕 */
       e.fireT = 3;
@@ -11634,6 +11640,25 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
       return;
     }
     if (game.state !== 'play' && game.state !== 'buff') return;
+    if (game.daily) {
+      const by = H < 520 ? H * 0.2 : U(96);
+      ctx.save();
+      ctx.globalAlpha = 0.82;
+      ctx.fillStyle = 'rgba(7,12,22,0.62)';
+      rr(W * 0.5 - U(130), by, U(260), U(32), U(10));
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,209,102,0.55)';
+      ctx.lineWidth = U(1.4);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffe6a8';
+      ctx.font = '800 ' + (14 * S).toFixed(0) + 'px "PingFang SC", system-ui';
+      ctx.fillText('每日挑战 · 第 ' + Math.min(10, game.towerFloor || 1) + ' / 10 层 · ' + _fmtTime(game.dailyTime), W * 0.5, by + U(16));
+      ctx.restore();
+      return;
+    }
     const st = STAGES[game.stage];
     if (!st) return;
     const by = H < 520 ? H * 0.2 : U(96);
@@ -11791,7 +11816,7 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
     } else if (game.roomActive) {
       prog = clamp((game.roomT || 0) / Math.max(1, game.roomTarget || 1), 0, 1);
     } else {
-      prog = clamp(game.stageT / st.defense, 0, 1);
+      prog = game.daily ? Math.min(1, (game.towerFloor || 1) / 10) : clamp(game.stageT / st.defense, 0, 1);
     }
     el.waveFill.style.transform = 'scaleX(' + clamp(prog, 0, 1).toFixed(3) + ')';
     const lvStr = game.tower ? String(game.towerFloor) : String(game.stage + 1);
@@ -12843,6 +12868,7 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
   }
 
   function updateTower(dt) {
+    if (game.daily && (player.dead || game.state !== 'play')) return;
     if (game.bossSpawned) {
       const bossAlive = enemies.some(function (e) { return e.isBoss && !e.dead && e.hp > 0; });
       if (!bossAlive && !game.towerClearT) {
@@ -12856,9 +12882,10 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
       game.towerClearT -= dt;
       if (game.towerClearT <= 0) {
         game.towerClearT = 0;
+        if (game.daily && game.towerFloor >= 10) { finishDaily(); return; }
         game.towerFloor += 1;
         game.coins += 10 + game.towerFloor * 2;
-        if (game.towerFloor % 3 === 0) {
+        if (game.daily || game.towerFloor % 3 === 0) {
           let b = null;
           if (game.towerFloor % 10 === 0) {
             b = pick(BUFFS.filter(function (x) { return !x.core && BUFF_TIER[x.name] && game.buffs.indexOf(x.name) < 0; }));
@@ -12867,6 +12894,7 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
           if (b) { b.apply(); game.buffs.push(b.name); applySetBonuses(); }
           addText(W * 0.5, H * 0.34, '通关奖励：' + (b ? b.name : '生命 +8'), '110,247,180', 18);
         }
+        if (game.daily && game.towerFloor > 10) { finishDaily(); return; }
         spawnTowerFloor();
       }
     }
@@ -14396,10 +14424,30 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
     return game.dailySeed / 4294967296;
   }
 
+  function finishDaily() {
+    game.dailyTime = _dailyTime();
+    if (SAVE.daily) {
+      SAVE.daily.time = game.dailyTime;
+      SAVE.daily.best = Math.max(SAVE.daily.best || 0, game.score);
+      saveWrite();
+    }
+    addText(W * 0.5, H * 0.34, '每日挑战完成 · ' + _fmtTime(game.dailyTime), '255,209,102', 20);
+    showOver(true);
+  }
+
+  function _fmtTime(sec) {
+    const s2 = Math.max(0, Math.floor(sec || 0));
+    return Math.floor(s2 / 60) + ':' + String(s2 % 60).padStart(2, '0');
+  }
+
+  function _dailyTime() { return Math.max(0, Math.floor(game.dailyTime || 0)); }
+
   function startDaily() {
     const today = new Date().toISOString().slice(0, 10);
     game.daily = true;
+    game.dailyTime = 0;
     game.dailySeed = Number(today.replace(/-/g, '')) || 1;
+    game.towerFloor = 1;
     if (!SAVE.daily || SAVE.daily.date !== today) SAVE.daily = { date: today, best: 0 };
     startMode = 'fight';
     startEl.classList.add('is-hidden');
@@ -17454,6 +17502,49 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
             const rows = document.querySelectorAll('#rank-list .rank__row');
             document.title = 'SHARE meta=' + (meta ? meta.textContent : '-') + ' rows=' + rows.length + ' scores=' + ((SAVE.scores || []).length) + ' grade=' + game.runGrade;
           }, 700);
+        } else if (sc === 'dailytest2') {
+          setTimeout(async function () {
+            const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+            const out = [];
+            const ok = function (k, v) { out.push(k + '=' + v); };
+            startGame(true);
+            cineActive = false;
+            clearTimeout(cineTimer);
+            document.querySelectorAll('.cine.show, .dialog.show, .notice.show').forEach(function (x) { x.classList.remove('show'); });
+            dialogQueue = [];
+            game.daily = true;
+            game.tower = true;
+            game.dailyTime = 0;
+            game.state = 'play';
+            player.dead = false;
+            game.towerFloor = 1;
+            game.buffs = [];
+            enemies = [];
+            game.towerClearT = 0.01;
+            updateTower(0.02);
+            await sleep(100);
+            ok('floorAfterClear', game.towerFloor);
+            ok('buffEachFloor', game.buffs.length >= 1);
+            game.towerFloor = 10;
+            game.bossSpawned = true;
+            enemies = [];
+            player.dead = true;
+            game.state = 'play';
+            updateTower(1);
+            await sleep(50);
+            ok('deadNoAdvance', game.towerFloor);
+            player.dead = false;
+            game.towerFloor = 10;
+            game.towerClearT = 0.01;
+            enemies = [];
+            game.state = 'play';
+            game.bossSpawned = true;
+            updateTower(0.02);
+            await sleep(200);
+            ok('afterBossFloor', game.towerFloor);
+            ok('dailyTime', (game.dailyTime || 0) >= 0);
+            document.title = 'DAILYTEST2 ' + out.join(' ');
+          }, 600);
         } else if (sc === 'dailytest') {
           setTimeout(function () {
             startDaily();
