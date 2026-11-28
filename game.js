@@ -3231,16 +3231,27 @@
     if (idx === 2) {
       /* 数据回廊：横向扫描激光，必须跳起来躲 */
       const cyc = game.sceneT % 6.5;
-      if (cyc > 5.7 && cyc < 6.5) {
+      if (cyc > 5.6) {
         game.hazardWarn = 'laser';
-      } else if (cyc > 0 && cyc < 0.55) {
+        if (!game.laserY || !game.laserY.length) {
+          const n = 2 + Math.floor(Math.random() * 2);
+          game.laserY = [];
+          for (let i = 0; i < n; i++) game.laserY.push(groundY - U(40 + Math.random() * 130));
+        }
+      } else if (cyc < 0.55) {
         game.hazardFire = true;
-        if (game.laserHitT <= 0 && player.y > groundY - U(60)) {
-          game.laserHitT = 0.6;
-          damagePlayer(14, 1);
+        if (game.laserHitT <= 0 && game.laserY && game.laserY.length) {
+          for (const ly of game.laserY) {
+            if (ly > player.y - U(84) && ly < player.y + U(6)) {
+              game.laserHitT = 0.6;
+              damagePlayer(14, 1);
+              break;
+            }
+          }
         }
       } else {
         game.hazardFire = false;
+        if (cyc > 0.7) game.laserY = [];
       }
     } else if (idx === 5) {
       /* 王座之间：暴风雪推人 */
@@ -5246,13 +5257,14 @@
       lines.forEach(function (line, i) {
         setTimeout(function () {
           if (game.state === 'play' && game.roomActive) {
-            addText(W * 0.5, H * (0.53 + i * 0.05), line, i === 0 ? '150,220,255' : '255,209,102', i === 0 ? 14 : 13);
+            addText(W * 0.5, H * (0.63 + i * 0.05), line, i === 0 ? '150,220,255' : '255,209,102', i === 0 ? 14 : 13);
           }
         }, 500 + i * 1600);
       });
     }
     game.hazardWarn = '';
     game.hazardFire = false;
+    game.laserY = [];
     const hazardTips = {
       2: '场景机制：扫描激光贴地扫过，跳起来躲',
       5: '场景机制：暴风雪会把你往一侧推',
@@ -6323,22 +6335,24 @@
 
   function drawSceneHazards() {
     if (game.stage === 2 && game.roomActive) {
-      const beamY = groundY - U(52);
+      const beams = game.laserY && game.laserY.length ? game.laserY : [groundY - U(52)];
       if (game.hazardFire) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = 'rgba(255,90,120,0.95)';
-        ctx.lineWidth = U(12);
-        ctx.beginPath();
-        ctx.moveTo(0, beamY);
-        ctx.lineTo(W, beamY);
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,230,240,0.95)';
-        ctx.lineWidth = U(3);
-        ctx.beginPath();
-        ctx.moveTo(0, beamY);
-        ctx.lineTo(W, beamY);
-        ctx.stroke();
+        beams.forEach(function (beamY) {
+          ctx.strokeStyle = 'rgba(255,90,120,0.95)';
+          ctx.lineWidth = U(12);
+          ctx.beginPath();
+          ctx.moveTo(0, beamY);
+          ctx.lineTo(W, beamY);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,230,240,0.95)';
+          ctx.lineWidth = U(3);
+          ctx.beginPath();
+          ctx.moveTo(0, beamY);
+          ctx.lineTo(W, beamY);
+          ctx.stroke();
+        });
         ctx.restore();
       } else if (game.hazardWarn === 'laser') {
         ctx.save();
@@ -6346,15 +6360,17 @@
         ctx.strokeStyle = 'rgba(255,90,120,0.9)';
         ctx.setLineDash([U(10), U(8)]);
         ctx.lineWidth = U(2.5);
-        ctx.beginPath();
-        ctx.moveTo(0, beamY);
-        ctx.lineTo(W, beamY);
-        ctx.stroke();
+        beams.forEach(function (beamY) {
+          ctx.beginPath();
+          ctx.moveTo(0, beamY);
+          ctx.lineTo(W, beamY);
+          ctx.stroke();
+        });
         ctx.setLineDash([]);
         ctx.fillStyle = 'rgba(255,120,150,0.95)';
-        ctx.font = '800 ' + U(16) + 'px "PingFang SC", system-ui';
+        ctx.font = '800 ' + U(15) + 'px "PingFang SC", system-ui';
         ctx.textAlign = 'center';
-        ctx.fillText('激光来袭 · 跳起来', W * 0.5, beamY - U(14));
+        ctx.fillText('多道激光来袭 · 找空隙', W * 0.5, beams[0] - U(16));
         ctx.restore();
       }
     }
@@ -7280,9 +7296,10 @@
 
     if (game.buffs.length) {
       ctx.globalAlpha = 0.7;
-      ctx.font = '700 ' + (10 * S).toFixed(0) + 'px "PingFang SC", system-ui';
+      ctx.font = '700 ' + (9 * S).toFixed(0) + 'px "PingFang SC", system-ui';
       ctx.fillStyle = 'rgba(110,247,180,0.85)';
-      ctx.fillText('强化：' + game.buffs.join(' · '), W * 0.5, by + U(34));
+      const buffLine = game.buffs.slice(-6).join(' · ') + (game.buffs.length > 6 ? ' …' : '');
+      ctx.fillText('强化：' + buffLine, W * 0.5, H * 0.385);
     }
 
     /* 弹色图例（带底衬，任何场景都看得清） */
@@ -12319,6 +12336,23 @@
             game.sceneT = 6.2;
             updateSceneHazards(0.05);
           }, 700);
+        } else if (sc === 'lasershot') {
+          setTimeout(function () {
+            startGame(true);
+            cineActive = false;
+            clearTimeout(cineTimer);
+            document.querySelectorAll('.cine.show, .dialog.show, .notice.show').forEach(function (x) { x.classList.remove('show'); });
+            dialogQueue = [];
+            game.stage = 2;
+            game.nodeCount = 0;
+            const rp = document.getElementById('rooms'); if (rp) rp.classList.remove('show');
+            document.body.classList.remove('is-room', 'is-cutscene');
+            startRoom('wave');
+            game.sceneT = 5.8;
+            updateSceneHazards(0.05);
+            game.roomFade = 0;
+            game.buffs = ['铁壁缓存', '拾荒协议', '核心·弹幕', 'Token 虹吸', '连击加速', '弹幕扩散', '大招回响', '缓存扩容', '暴击连锁', '吸血溢流'];
+          }, 600);
         } else if (sc === 'scene3') {
           setTimeout(function () {
             startGame(true);
