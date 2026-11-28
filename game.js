@@ -9487,6 +9487,13 @@
     if (chapEl) chapEl.classList.remove('show');
     startMode = 'story';
     startEl.classList.add('is-hidden');
+    game.pendingChapter = idx;
+    game.tower = false;
+    openHeroSelect();
+  }
+
+  function startChapterRun(idx) {
+    if (!STAGES[idx]) return;
     overEl.classList.remove('show');
     resetWorld();
     game.mode = 'story';
@@ -9628,7 +9635,11 @@
         saveWrite();
         flowHideAll();
         document.body.classList.remove('is-cutscene');
-        if (game.pendingDaily) beginDailyRun();
+        if (game.pendingChapter !== undefined && game.pendingChapter !== null) {
+          const ci = game.pendingChapter;
+          game.pendingChapter = null;
+          startChapterRun(ci);
+        } else if (game.pendingDaily) beginDailyRun();
         else if (game.tower) startGame();
         else if ((SAVE.cycle || 1) >= 3) startSiliconWar(heroIndex);
         else beginStage();
@@ -11923,6 +11934,20 @@
             if (el2) el2.classList.add('show');
             document.title = 'CH ' + document.querySelectorAll('.chapter-card').length + ' locked=' + document.querySelectorAll('.chapter-card.is-locked').length;
           }, 700);
+        } else if (sc === 'chapterhero') {
+          setTimeout(async function () {
+            const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+            SAVE.chapter = 3;
+            startChapter(2);
+            await sleep(300);
+            const panel = document.getElementById('hero-select');
+            const cards = document.querySelectorAll('#hero-select-grid .rooms__card');
+            const enabled = Array.prototype.filter.call(cards, function (b) { return !b.disabled; }).length;
+            const enabledCard = Array.prototype.filter.call(cards, function (b) { return !b.disabled; })[0];
+            if (enabledCard) enabledCard.click();
+            await sleep(500);
+            document.title = 'CHAPTERHERO panel=' + !!(panel && panel.classList.contains('show')) + ' enabled=' + enabled + ' stage=' + game.stage + ' state=' + game.state;
+          }, 600);
         } else if (sc === 'chapterstart') {
           setTimeout(function () {
             SAVE.chapter = 3;
