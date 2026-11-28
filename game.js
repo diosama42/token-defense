@@ -9545,7 +9545,7 @@
     game.runGrade = grade;
     game.runTime = secs;
     const meta = document.getElementById('over-meta');
-    if (meta) meta.textContent = '评级 ' + grade + ' · 用时 ' + mm + '分' + String(ss).padStart(2, '0') + '秒 · 击杀 ' + (game.runKills || 0) + ' · 最高连击 ' + (game.runMaxCombo || 0);
+    if (meta) meta.textContent = game.daily ? ('评级 ' + grade + ' · 通关用时 ' + _fmtTime(game.dailyTime) + ' · 第 ' + (game.towerFloor || 1) + ' / 10 层 · 击杀 ' + (game.runKills || 0)) : ('评级 ' + grade + ' · 用时 ' + mm + '分' + String(ss).padStart(2, '0') + '秒 · 击杀 ' + (game.runKills || 0) + ' · 最高连击 ' + (game.runMaxCombo || 0));
     if (!game.runRecorded) {
       game.runRecorded = true;
       if (!SAVE.scores) SAVE.scores = [];
@@ -9568,10 +9568,10 @@
     }
     if (game.warResult === 'win' || game.warResult === 'lose') {
       if (el.overTitle) el.overTitle.textContent = victory ? '期末作业 · 完成' : '挂科了';
-      if (el.overK) el.overK.textContent = victory ? 'VICTORY · TOKEN RECLAIMED' : 'DEFEAT · 期末作业未完成';
+      if (el.overK) el.overK.textContent = game.daily ? (victory ? 'DAILY CLEAR · 10 FLOORS' : 'DAILY FAILED') : (victory ? 'VICTORY · TOKEN RECLAIMED' : 'DEFEAT · 期末作业未完成');
     } else {
-      if (el.overTitle) el.overTitle.textContent = victory ? '夺回 Token！' : '这局没能撑住';
-      if (el.overK) el.overK.textContent = victory ? 'VICTORY' : 'GAME OVER';
+      if (el.overTitle) el.overTitle.textContent = game.daily ? (victory ? '每日挑战完成！' : '每日挑战失败') : (victory ? '夺回 Token！' : '这局没能撑住');
+      if (el.overK) el.overK.textContent = game.daily ? (victory ? 'DAILY CLEAR' : 'DAILY FAIL') : (victory ? 'VICTORY' : 'GAME OVER');
     }
     overEl.classList.add('show');
   }
@@ -12836,6 +12836,24 @@
             const rows = document.querySelectorAll('#rank-list .rank__row');
             document.title = 'SHARE meta=' + (meta ? meta.textContent : '-') + ' rows=' + rows.length + ' scores=' + ((SAVE.scores || []).length) + ' grade=' + game.runGrade;
           }, 700);
+        } else if (sc === 'dailyover') {
+          setTimeout(function () {
+            startGame(true);
+            cineActive = false;
+            clearTimeout(cineTimer);
+            document.querySelectorAll('.cine.show, .dialog.show, .notice.show').forEach(function (x) { x.classList.remove('show'); });
+            dialogQueue = [];
+            game.daily = true;
+            game.tower = true;
+            game.towerFloor = 10;
+            game.dailyTime = 83;
+            game.score = 6740;
+            game.runStartAt = Date.now() - 83000;
+            showOver(true);
+            setTimeout(function () {
+              document.title = 'DAILYOVER title=' + (document.getElementById('over-title') ? document.getElementById('over-title').textContent : '-') + ' meta=' + (document.getElementById('over-meta') ? document.getElementById('over-meta').textContent : '-');
+            }, 300);
+          }, 600);
         } else if (sc === 'dailytest2') {
           setTimeout(async function () {
             const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
