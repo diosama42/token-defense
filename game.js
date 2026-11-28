@@ -9383,7 +9383,8 @@
         saveWrite();
         flowHideAll();
         document.body.classList.remove('is-cutscene');
-        if (game.tower) startGame();
+        if (game.pendingDaily) beginDailyRun();
+        else if (game.tower) startGame();
         else if ((SAVE.cycle || 1) >= 3) startSiliconWar(heroIndex);
         else beginStage();
       });
@@ -9779,12 +9780,26 @@
   function startDaily() {
     const today = new Date().toISOString().slice(0, 10);
     game.daily = true;
+    game.dailyStarted = false;
+    game.pendingDaily = true;
     game.dailyTime = 0;
     game.dailySeed = Number(today.replace(/-/g, '')) || 1;
     game.towerFloor = 1;
     if (!SAVE.daily || SAVE.daily.date !== today) SAVE.daily = { date: today, best: 0 };
     startMode = 'fight';
     startEl.classList.add('is-hidden');
+    game.tower = true;
+    openHeroSelect();
+  }
+
+  function beginDailyRun() {
+    const today = new Date().toISOString().slice(0, 10);
+    game.pendingDaily = false;
+    game.daily = true;
+    game.dailyStarted = true;
+    game.dailyTime = 0;
+    game.towerFloor = 1;
+    game.tower = true;
     startGame();
     addText(W * 0.5, H * 0.34, '每日挑战 · ' + today + ' · 今日最高 ' + ((SAVE.daily && SAVE.daily.best) || 0), '255,209,102', 18);
   }
@@ -12836,6 +12851,18 @@
             const rows = document.querySelectorAll('#rank-list .rank__row');
             document.title = 'SHARE meta=' + (meta ? meta.textContent : '-') + ' rows=' + rows.length + ' scores=' + ((SAVE.scores || []).length) + ' grade=' + game.runGrade;
           }, 700);
+        } else if (sc === 'dailyhero') {
+          setTimeout(async function () {
+            const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+            startDaily();
+            await sleep(400);
+            const panel = document.getElementById('hero-select');
+            const cards = document.querySelectorAll('#hero-select-grid .rooms__card');
+            const enabled = Array.prototype.filter.call(cards, function (b) { return !b.disabled; }).length;
+            if (cards.length) cards[0].click();
+            await sleep(600);
+            document.title = 'DAILYHERO panel=' + !!(panel && panel.classList.contains('show')) + ' enabled=' + enabled + ' daily=' + game.daily + ' floor=' + game.towerFloor + ' state=' + game.state;
+          }, 600);
         } else if (sc === 'dailyover') {
           setTimeout(function () {
             startGame(true);
