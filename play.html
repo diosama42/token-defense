@@ -6484,8 +6484,11 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
             game.state = 'play';
             if (e && !e.dead) {
               e.hp = Math.max(1, e.hp);
+              if (inWar) warBossWeakUlt(e);
             }
           });
+        } else if (inWar) {
+          warBossWeakUlt(e);
         }
       }
     }
@@ -7430,6 +7433,7 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
   function updateControlledBoss(e, d) {
     const p = player;
     const p2 = e.hp < e.maxHp * 0.5;
+    const finalWar = game.siliconWar && game.warPhase === 'final';
     e.face = p.x < e.x ? -1 : 1;
     e.x = lerp(e.x, e.homeX + Math.sin(e.t * (p2 ? 0.9 : 0.55)) * U(30), 1 - Math.pow(0.02, d));
     if (e.hp < e.maxHp * 0.5 && !e.controlFx) {
@@ -7448,17 +7452,17 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
     const my = e.y - e.h * 0.58;
     const a = Math.atan2((p.y - U(60)) - my, p.x - mx);
     if (e.kind === 'chatgpt') {
-      e.fireT = p2 ? 0.62 : 0.92;
+      e.fireT = (p2 ? 0.62 : 0.92) * (finalWar ? 0.8 : 1);
       for (let i = -2; i <= 2; i++) ebullet(mx, my, a + i * 0.16, U(280), BULLET_COLORS.fast, U(12), 'GPT', 8);
       if (Math.random() < (p2 ? 0.4 : 0.22)) {
         for (let i = 0; i < 4; i++) ebullet(rand(W * 0.15, W * 0.85), -U(20), Math.PI / 2, U(250), '255,150,190', U(16), '图像', 7);
       }
     } else if (e.kind === 'gemini') {
-      e.fireT = p2 ? 0.95 : 1.3;
+      e.fireT = (p2 ? 0.95 : 1.3) * (finalWar ? 0.8 : 1);
       fireRing(mx, my, p2 ? 14 : 10, e.t, U(190), BULLET_COLORS.area, 7);
       for (let i = -1; i <= 1; i++) ebullet(mx, my, a + i * 0.24, U(240), BULLET_COLORS.track, U(14), '双子', 8);
     } else {
-      e.fireT = p2 ? 0.7 : 1.0;
+      e.fireT = (p2 ? 0.7 : 1.0) * (finalWar ? 0.8 : 1);
       for (let i = -1; i <= 1; i++) ebullet(mx, my, a + i * 0.12, U(330), '94,231,255', U(11), '规则', 8);
       if (Math.random() < (p2 ? 0.35 : 0.2)) {
         warnAt(p.x, groundY, U(90), 0.5, '94,231,255');
@@ -13534,11 +13538,39 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
     addText(W * 0.5, H * 0.31, '车轮战 · 第 ' + (idx + 1) + ' / 4 轮 · ' + r.name + ' & ' + r.ai, '255,209,102', 18);
   }
 
+  function warBossWeakUlt(e) {
+    if (!e || e.dead || e.weakUltDone) return;
+    e.weakUltDone = true;
+    const name = { grok: '真相引擎', chatgpt: '图像生成', gemini: '反超', claude: '黎曼猜想' }[e.kind] || '终极技能';
+    addText(W * 0.5, H * 0.26, '弱化·' + name + '！', '255,120,150', 22);
+    game.flash = 0.4;
+    game.shake = SAVE.reduceFx ? 0 : U(14);
+    sfx(260, 0.45, 'sawtooth', 0.06);
+    const mx = e.x;
+    const my = e.y - e.h * 0.55;
+    const a = Math.atan2((player.y - U(60)) - my, player.x - mx);
+    if (e.kind === 'grok') {
+      fireRing(mx, my, 12, game.time, U(300), '255,180,92');
+      for (let i = -1; i <= 1; i++) ebullet(mx, my, a + i * 0.16, U(460), '255,120,150', U(13), '真相', 12);
+    } else if (e.kind === 'chatgpt') {
+      for (let i = 0; i < 8; i++) {
+        const rx = rand(W * 0.1, W * 0.9);
+        ebullet(rx, -U(30) - i * U(24), Math.PI / 2, U(280), '255,150,200', U(18), '图像', 10);
+      }
+    } else if (e.kind === 'gemini') {
+      fireRing(mx, my, 18, game.time, U(260), '167,139,250');
+      for (let i = -2; i <= 2; i++) ebullet(mx, my, a + i * 0.14, U(380), '150,220,255', U(12), '双子', 10);
+    } else {
+      for (let i = -2; i <= 2; i++) ebullet(mx, my, a + i * 0.1, U(500), '255,180,92', U(10), '规则', 12);
+      warnAt(player.x, groundY, U(60), 0.55, '255,180,92');
+    }
+  }
+
   function startWarFinalPhase() {
     game.warPhase = 'final';
     game.warRound = 4;
     enemies = [];
-    game.warDmgMul = 1.6;
+    game.warDmgMul = 1.8;
     const conf = [
       { kind: 'chatgpt', x: 0.2 },
       { kind: 'claude', x: 0.4 },
@@ -13546,7 +13578,7 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
       { kind: 'grok', x: 0.8 }
     ];
     conf.forEach(function (c) {
-      spawnSpecialBoss(c.kind, W * c.x, 1900, U(60), U(124));
+      spawnSpecialBoss(c.kind, W * c.x, 2600, U(60), U(124));
     });
     enemies.forEach(function (e2) {
       e2.fireT = 1.2 + Math.random() * 0.4;
@@ -15509,6 +15541,27 @@ body.is-playing .hud .tool { pointer-events: auto !important; }
             game.lastHitStopAt = -99;
             for (let i = 0; i < 12; i++) hurtEnemy(b, 1, 0, 0);
             document.title = 'HITSTOP value=' + (game.hitStop || 0).toFixed(3) + ' last=' + (game.lastHitStopAt || 0).toFixed(2);
+          }, 600);
+        } else if (sc === 'warult') {
+          setTimeout(async function () {
+            const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+            startGame(true);
+            cineActive = false;
+            clearTimeout(cineTimer);
+            document.querySelectorAll('.cine.show, .dialog.show, .notice.show').forEach(function (x) { x.classList.remove('show'); });
+            dialogQueue = [];
+            startSiliconWar(6);
+            startWarFinalPhase();
+            game.state = 'play';
+            player.invuln = 999;
+            const b = enemies.filter(function (e) { return e.kind === 'chatgpt'; })[0];
+            b.hp = b.maxHp * 0.55;
+            hurtEnemy(b, b.maxHp * 0.1, 0, 0);
+            await sleep(200);
+            const txt = document.getElementById('dialog').textContent;
+            const next = document.getElementById('dialog-next');
+            for (let i = 0; i < 4; i++) { if (next) next.click(); await sleep(100); }
+            document.title = 'WARULT warLine=' + (txt.indexOf('控制早就解除') >= 0) + ' ult=' + !!b.weakUltDone + ' eb=' + ebullets.length + ' hp=' + Math.round(b.maxHp);
           }, 600);
         } else if (sc === 'phasecine') {
           setTimeout(async function () {
