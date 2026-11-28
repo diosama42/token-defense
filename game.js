@@ -2258,6 +2258,54 @@
     texts.push({ x: x, y: y, text: text, color: color, size: size || 16, vy: -U(60), life: 1.0, max: 1.0 });
   }
 
+  function updateRoomProto(dt) {
+    if (!game.roomActive) return;
+    if (game.roomArchetype === 'moving') {
+      platforms.forEach(function (pl) {
+        pl.x = (pl.baseX || pl.x) + Math.sin(game.time * 0.8 + (pl.phase || 0)) * U(40);
+      });
+    }
+    if (game.roomArchetype === 'trap' && game.spikes) {
+      game.spikeHitT = Math.max(0, (game.spikeHitT || 0) - dt);
+      if (game.spikeHitT <= 0 && player.onGround) {
+        for (const sp of game.spikes) {
+          if (Math.abs(player.x - sp.x) < U(24) && player.y > groundY - U(12)) {
+            game.spikeHitT = 0.8;
+            damagePlayer(8, player.x < sp.x ? -1 : 1);
+            addText(sp.x, groundY - U(30), '地刺！', '255,120,150', 13);
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  function drawRoomProto() {
+    if (!game.roomActive) return;
+    if (game.roomArchetype === 'lock') {
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.15 * Math.sin(game.time * 4);
+      ctx.strokeStyle = 'rgba(255,90,120,0.9)';
+      ctx.lineWidth = U(3);
+      ctx.beginPath(); ctx.moveTo(U(10), 0); ctx.lineTo(U(10), groundY); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(W - U(10), 0); ctx.lineTo(W - U(10), groundY); ctx.stroke();
+      ctx.restore();
+    }
+    if (game.roomArchetype === 'trap' && game.spikes) {
+      game.spikes.forEach(function (sp) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(255,90,120,0.95)';
+        ctx.beginPath();
+        ctx.moveTo(sp.x - U(16), groundY);
+        ctx.lineTo(sp.x, groundY - U(26));
+        ctx.lineTo(sp.x + U(16), groundY);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+  }
+
   function ensurePlatforms() {
     let n = platforms.length;
     const layout = [
@@ -2281,7 +2329,7 @@
       /* 两层台阶：低层好跳，高层需要二段跳 */
       const lift = ((n % 2 === 0) ? rand(U(layout.lo), U(layout.hi)) : rand(U(layout.upLo), U(layout.upHi))) * ((n % 2 === 0) ? RL.lift : RL.high);
       const x = game.nextPlat + gap;
-      platforms.push({ x: x, w: w, lift: lift });
+      platforms.push({ x: x, w: w, lift: lift, baseX: x, phase: Math.random() * TAU });
       game.nextPlat = x + w;
       n += 1;
     }
@@ -2296,6 +2344,7 @@
     if (game.daily && game.state === 'play' && !player.dead) game.dailyTime = (game.dailyTime || 0) + dt;
     if (game.roomFade > 0) game.roomFade = Math.max(0, game.roomFade - dt * 2.2);
     if (game.bossFocusT > 0) game.bossFocusT = Math.max(0, game.bossFocusT - dt);
+    if (game.demonT > 0) game.demonT = Math.max(0, game.demonT - dt);
     if (game.kickX) game.kickX *= Math.pow(0.0008, dt);
     if (game.kickY) game.kickY *= Math.pow(0.0012, dt);
     if (game.recoverT > 0) game.recoverT = Math.max(0, game.recoverT - dt);
@@ -2335,6 +2384,7 @@
       if (game.comboT <= 0) game.combo = 0;
       if (game.combo > (game.stageMaxCombo || 0)) game.stageMaxCombo = game.combo;
 
+      updateRoomProto(dt);
       updatePlayer(d, dt, game.slow > 0);
       if (game.shrineActive) { updateShrine(dt); return; }
       updateEnemies(d);
@@ -4534,6 +4584,12 @@
     game.scoreMul = type === 'reward' ? 2 : 1;
     game.roomActive = true;
     game.roomLayout = ['flat', 'towers', 'gap', 'bridges'][Math.floor(Math.random() * 4)];
+    game.roomArchetype = ['standard', 'standard', 'tower', 'moving', 'trap', 'lock'][Math.floor(Math.random() * 6)];
+    if (game.roomArchetype === 'tower') game.roomLayout = 'towers';
+    game.spikes = [];
+    if (game.roomArchetype === 'trap') {
+      for (let i = 0; i < 3; i++) game.spikes.push({ x: W * (0.28 + i * 0.22) });
+    }
     const scenes = ROOM_SCENES[Math.min(ROOM_SCENES.length - 1, game.stage)] || ROOM_SCENES[0];
     game.roomScene = scenes[Math.floor(Math.random() * scenes.length)];
     game.roomVariant = Math.floor(Math.random() * 5);
@@ -5287,6 +5343,18 @@
     }
     game.sceneT = 0;
     game.laserHitT = 0;
+    if (game.demonStage !== game.stage) {
+      game.demonStage = game.stage;
+      game.demonT = 2.4;
+    } else if (!game.roomActive) {
+      game.demonT = 0;
+    }
+    if (game.stage === 0 && !game.cycleLineSeen) {
+      game.cycleLineSeen = true;
+      const cyc = SAVE.cycle || 1;
+      if (cyc >= 2) setTimeout(function () { addText(W * 0.5, H * 0.56, '文心一言：你带着上一次的记忆回来了。', '150,220,255', 14); }, 1800);
+      if (cyc >= 3) setTimeout(function () { addText(W * 0.5, H * 0.61, '魔王（黑影）：这次，只准用国产模型。', '255,90,120', 14); }, 3400);
+    }
     if (game.storySeenStage !== game.stage) {
       game.storySeenStage = game.stage;
       const OPENINGS = {
@@ -5413,6 +5481,27 @@
     drawBackdrop();
     drawRoomOverlay();
     drawPlatforms();
+    drawRoomProto();
+    if (game.demonT > 0) {
+      const img = SPR.dario;
+      const dh = U(280);
+      const dw = img && img.height ? dh * (img.width / img.height) : U(150);
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.9, game.demonT / 1.6);
+      if (img && img.width) {
+        ctx.filter = 'brightness(0) contrast(1.2)';
+        ctx.drawImage(img, W * 0.5 - dw * 0.5, groundY - dh, dw, dh);
+        ctx.filter = 'none';
+      }
+      ctx.fillStyle = 'rgba(255,40,70,0.9)';
+      ctx.beginPath(); ctx.arc(W * 0.5 - U(12), groundY - dh + U(48), U(2.6), 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(W * 0.5 + U(12), groundY - dh + U(48), U(2.6), 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(255,80,110,0.9)';
+      ctx.font = '700 ' + U(11) + 'px "PingFang SC", system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillText('魔王 · 黑影', W * 0.5, groundY - dh - U(8));
+      ctx.restore();
+    }
     drawSafeZone();
     drawSceneProps();
     drawSceneHazards();
@@ -7678,6 +7767,10 @@
       if ((BGM.mode === 'boss' || BGM.mode === 'boss2' || BGM.mode.slice(-2) === '_i' || (game.tower && game.towerFloor % 5 === 0)) && step % 4 === 2) {
         bgmPlay(bgmOsc2, bgmGain2, semi(cfg.arp[step] + shift + 24), sec * 0.4, cfg.vol * 0.35);
       }
+      /* 主旋律：每 4 步一个长音，给每章一个记忆点 */
+      if (step === 0 || step === 4) {
+        bgmPlay(bgmOsc2, bgmGain2, semi(cfg.arp[step] + shift + 24), sec * 1.2, cfg.vol * 0.28);
+      }
       /* 每小节一次长音铺底 */
       if (step === 0) {
         bgmOsc3.frequency.setValueAtTime(semi(shift), t);
@@ -9004,6 +9097,9 @@
         y: groundY, fireT: rand(0.2, 0.8), t: rand(0, 6)
       });
     });
+    if ((SAVE.cycle || 1) >= 3) {
+      setTimeout(function () { addText(W * 0.5, H * 0.18, '魔王（黑影）：这次，只准用国产模型。', '255,90,120', 14); }, 600);
+    }
     addText(W * 0.5, H * 0.24, '硅谷 · AI 垄断决战', '255,209,102', 26);
     addText(W * 0.5, H * 0.3, '车轮战 4 轮 · 队友 ' + allies.length + ' 人 · 最后四个模型一起上', '150,220,255', 14);
     player.dmgMul *= 1.35;
@@ -9456,6 +9552,11 @@
     game.fullPower = false;
     game.shopBuffBought = 0;
     game.shopRefreshCount = 0;
+    game.demonT = 0;
+    game.demonStage = -1;
+    game.cycleLineSeen = false;
+    game.roomArchetype = 'standard';
+    game.spikes = [];
     game.shopDelCount = 0;
     game.shopUpgCount = 0;
     game.shopStoryCount = 0;
