@@ -4730,7 +4730,7 @@
     if (!panel || !grid) return;
     if (title) title.textContent = shopMode ? '商店' : 'Boss 前休整';
     if (kicker) kicker.textContent = shopMode ? 'SHOP' : 'BEFORE THE BOSS';
-    if (coinsEl) coinsEl.textContent = '当前金币：' + game.coins;
+    if (coinsEl) coinsEl.textContent = '当前金币：' + game.coins + ' · 词条 ' + Math.min(3, game.shopBuffBought || 0) + '/3 · 装备 ' + Math.min(2, game.shopEquipCount || 0) + '/2 · 洗练 ' + Math.min(2, game.shopRerollCount || 0) + '/2';
     grid.innerHTML = '';
     const mk = function (title2, desc, price, fn, main) {
       const b = document.createElement('button');
@@ -4747,18 +4747,18 @@
           roomWarn(panel, '金币不足，还差 ' + ((price || 0) - old) + ' 金币');
           sfx(180, 0.12, 'square', 0.05);
         } else if (!ok) {
-          roomWarn(panel, '该商品已达到本局上限');
+          roomWarn(panel, '该商品不可购买：本局次数已用完，或当前没有可操作词条');
           sfx(180, 0.12, 'square', 0.05);
         }
       });
       grid.appendChild(b);
     };
     mk('治疗', player.hp >= player.maxHp ? '生命已满' : '回复全部生命', 40, function () { return purchaseHeal(); });
-    mk('随机词条', '获得一个随机强化词条', 50, function () { return purchaseBuff(); });
-    mk('装备强化', '最大生命 +30，受到的伤害 -5%', 60, function () { return purchaseEquip(); });
+    mk('随机词条', '获得一个随机强化词条（本局 ' + Math.min(3, game.shopBuffBought || 0) + '/3）', 50, function () { return purchaseBuff(); });
+    mk('装备强化', '最大生命 +30，受到的伤害 -5%（本局 ' + Math.min(2, game.shopEquipCount || 0) + '/2）', 60, function () { return purchaseEquip(); });
     mk('全力形态', game.fullPower ? '已解锁：伤害 +25% · 生命 +30' : '解锁成人形态：伤害 +25%，生命 +30', 120, function () { return purchaseFullPower(); });
-    mk('洗练词条', '随机替换一个已有词条', 50, function () { return purchaseReroll(); });
-    mk('移除词条', '删掉最近获得的一个词条', 40, function () { return purchaseRemove(); });
+    mk('洗练词条', '随机替换一个已有词条（本局 ' + Math.min(2, game.shopRerollCount || 0) + '/2）', 50, function () { return purchaseReroll(); });
+    mk('移除词条', '删掉最近获得的一个词条（本局 ' + Math.min(2, game.shopRemoveCount || 0) + '/2）', 40, function () { return purchaseRemove(); });
     if (shopMode) {
       mk('离开商店', '返回房间选择', 0, function () { panel.classList.remove('show'); document.body.classList.remove('is-room'); showNodeSelect(); return true; }, true);
     } else {
